@@ -108,6 +108,12 @@ fun AppNavHost(
                 noteId = route.noteId,
                 category = route.category,
                 onBackClick = navController::popBackStack,
+                onLastNoteClick = {
+                    NoteHistory.previous()?.let { noteId ->
+                        NoteHistory.activate(noteId)
+                        navController.navigate(AppRoutes.NoteDetail(noteId = noteId))
+                    }
+                },
                 onManageCategoryClick = {
                     navController.navigate(AppRoutes.AddCategory)
                 }

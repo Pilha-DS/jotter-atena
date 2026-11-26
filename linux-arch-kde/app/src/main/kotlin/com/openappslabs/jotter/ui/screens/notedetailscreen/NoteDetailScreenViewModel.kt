@@ -433,6 +433,15 @@ class NoteDetailViewModel(
     }
 
     /**
+     * Suspending variant used by gestures: the screen can only navigate away
+     * after the row is actually written, otherwise clearing the ViewModel
+     * would cancel the write launched by [flush].
+     */
+    suspend fun persistPending() {
+        flushNow()
+    }
+
+    /**
      * Same as [flush], but suspends until the row is written. Used by
      * [AutoSave], which waits for it when the process is shutting down —
      * `viewModelScope` may never get to run in that case.

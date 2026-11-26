@@ -19,6 +19,9 @@ package com.openappslabs.jotter.ui.screens.notedetailscreen
 import com.openappslabs.jotter.ui.components.BackButton
 
 import com.openappslabs.jotter.platform.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,10 +82,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.PlatformTextStyle
@@ -106,7 +111,16 @@ import com.openappslabs.jotter.ui.components.RichTextView
 import com.openappslabs.jotter.ui.components.NotePasswordMode
 import com.openappslabs.jotter.ui.theme.rememberJotterHaptics
 import com.openappslabs.jotter.utils.NoteUtils
+import com.openappslabs.jotter.navigation.NoteHistory
+import com.openappslabs.jotter.platform.touchpad.TouchpadDeviceLocator
+import com.openappslabs.jotter.platform.touchpad.TouchpadGestureSource
+import com.openappslabs.jotter.ui.gestures.NoteGesture
+import com.openappslabs.jotter.ui.gestures.NoteGestureBackdrop
+import com.openappslabs.jotter.ui.gestures.NoteGestureProgress
+import com.openappslabs.jotter.ui.gestures.noteGestureOffsetX
+import com.openappslabs.jotter.ui.gestures.noteGestureOffsetY
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -120,6 +134,7 @@ fun NoteDetailScreen(
     noteId: Int = -1,
     category: String? = null,
     onBackClick: () -> Unit,
+    onLastNoteClick: () -> Unit = {},
     onManageCategoryClick: () -> Unit = {},
     viewModel: NoteDetailViewModel = viewModel(key = "note_$noteId") {
         NoteDetailViewModel(
@@ -235,6 +250,101 @@ fun NoteDetailScreen(
         }
     }
 
+    // ------------------------------------------------------------------
+    // Touchpad gestures
+    //
+    // KWin keeps three-finger swipes and AWT drops horizontal wheel events,
+    // so the physical touchpad stream is read directly by TouchpadGestureSource.
+    // The source only runs while this editor is on screen and the widget has
+    // focus; the actions below save pending edits before leaving the note.
+    // ------------------------------------------------------------------
+    var gestureFeedback by remember { mutableStateOf<NoteGestureProgress?>(null) }
+    var lastGesture by remember { mutableStateOf<NoteGesture?>(null) }
+    val gestureProgress = remember { Animatable(0f) }
+    val windowInfo = LocalWindowInfo.current
+
+    LaunchedEffect(uiState.id) {
+        uiState.id?.let { NoteHistory.open(it) }
+    }
+
+    fun saveAndExit() {
+        keyboardController?.hide()
+        scope.launch {
+            runCatching { viewModel.persistPending() }
+            if (isImeVisible) delay(120)
+            onBackClick()
+        }
+    }
+
+    fun runGesture(action: NoteGesture) {
+        haptics.tick()
+        when (action) {
+            NoteGesture.OPEN_ACTIONS -> {
+                viewModel.flush()
+                keyboardController?.hide()
+                showNoteActionSheet = true
+            }
+
+            NoteGesture.UNDO -> viewModel.undoChanges()
+
+            NoteGesture.EXIT -> saveAndExit()
+
+            NoteGesture.LAST_NOTE -> scope.launch {
+                runCatching { viewModel.persistPending() }
+                onLastNoteClick()
+            }
+        }
+    }
+
+    val gesturesEnabled = windowInfo.isWindowFocused &&
+        !showNoteActionSheet &&
+        !showCategorySheet &&
+        !showEncryptionDialog &&
+        !showRestoreNoteDialog
+
+    val gestureSource = remember(gesturesEnabled) {
+        if (!gesturesEnabled) {
+            null
+        } else {
+            TouchpadDeviceLocator.find()?.let { TouchpadGestureSource(it) }
+        }
+    }
+
+    DisposableEffect(gestureSource) {
+        gestureSource?.start()
+        onDispose {
+            gestureSource?.stop()
+            gestureFeedback = null
+        }
+    }
+
+    LaunchedEffect(gestureSource) {
+        val source = gestureSource ?: return@LaunchedEffect
+        launch {
+            source.progress.collect { gestureFeedback = it }
+        }
+        source.commits.receiveAsFlow().collect { action ->
+            gestureFeedback = null
+            runGesture(action)
+        }
+    }
+
+    LaunchedEffect(gestureFeedback) {
+        val feedback = gestureFeedback
+        if (feedback == null) {
+            if (gestureProgress.value > 0f) {
+                gestureProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 650f)
+                )
+            }
+            lastGesture = null
+        } else {
+            lastGesture = feedback.gesture
+            gestureProgress.snapTo(feedback.progress)
+        }
+    }
+
     // First back press just hides the keyboard.
     BackHandler(enabled = isImeVisible) {
         handleBack()
@@ -248,6 +358,17 @@ fun NoteDetailScreen(
     // caret and does not offer selection everywhere, which is what made
     // copying impossible here.
     val isReadOnly = isViewMode || isTrashed || !uiState.isUnlocked
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        NoteGestureBackdrop(
+            gesture = lastGesture,
+            progress = gestureProgress.value,
+            modifier = Modifier.fillMaxSize()
+        )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -361,7 +482,12 @@ fun NoteDetailScreen(
                 )
             )
         },
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = noteGestureOffsetX(lastGesture, gestureProgress.value) * density
+                translationY = noteGestureOffsetY(lastGesture, gestureProgress.value) * density
+            }
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -505,6 +631,7 @@ fun NoteDetailScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
     }
 
     if (showCategorySheet) {

@@ -187,6 +187,12 @@ interface AppStrings {
     val enterItsOwnPassword: String
     val editCategory: String
 
+    // ------------------------------------------------------- note gestures
+    val gestureOpenActions: String
+    val gestureUndo: String
+    val gestureExit: String
+    val gestureLastNote: String
+
     // ------------------------------------------------------------ note format
     val format: String
     val formatName: (String) -> String
@@ -535,6 +541,11 @@ object EnglishStrings : BaseStrings() {
     override val enterItsOwnPassword = "Enter its own password to read and edit it."
     override val editCategory = "Edit category"
 
+    override val gestureOpenActions = "Note settings"
+    override val gestureUndo = "Undo changes"
+    override val gestureExit = "Save and exit"
+    override val gestureLastNote = "Last note"
+
     override val format = "Format"
     override val formatName = { name: String -> name }
     override val formatPlainText = "Plain text"
@@ -881,6 +892,11 @@ object PortugueseStrings : BaseStrings() {
     override val thisNoteIsEncrypted = "Esta nota está criptografada"
     override val enterItsOwnPassword = "Digite a senha própria para ler e editar a nota."
     override val editCategory = "Editar categoria"
+
+    override val gestureOpenActions = "Configurações da nota"
+    override val gestureUndo = "Desfazer alterações"
+    override val gestureExit = "Salvar e sair"
+    override val gestureLastNote = "Última nota"
 
     override val format = "Formato"
     override val formatPlainText = "Texto puro"

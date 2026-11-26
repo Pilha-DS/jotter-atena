@@ -335,6 +335,19 @@ class NoteDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Suspending write used by gestures: the screen waits for it before
+     * navigating, otherwise clearing the ViewModel would cancel [saveNote].
+     */
+    suspend fun persistPending() {
+        val state = _uiState.value
+        if (state.isLoading || state.isTrashed) return
+        if (state.isEncrypted && !state.isUnlocked) return
+        // Do not create a brand-new empty note just because a swipe happened.
+        if (!state.isNotePersisted && state.title.isBlank() && state.content.isBlank()) return
+        writeCurrent()
+    }
+
     /** Writes the current editor state, encrypting it when needed. */
     private suspend fun writeCurrent() {
         val currentState = _uiState.value

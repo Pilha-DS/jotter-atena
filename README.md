@@ -10,6 +10,7 @@ compartilham o mesmo modelo de dados:
 
 - Material 3; no desktop o esquema de cores segue o do sistema (KDE) e cai na mesma paleta canônica no Windows e no Linux
 - Notas com bloqueio por PIN/biometria, arquivo, lixeira, categorias e busca
+- Gestos de dois/três dedos no editor de notas (touchpad no Linux e tela no Android)
 - A nota geral é sempre Markdown: o editor estiliza o texto ao vivo e o que é salvo (e sincronizado) é o Markdown cru
 - 100% offline-first: os dados vivem no SQLite do aparelho
 - Backup/restauração e importação/exportação
@@ -56,6 +57,12 @@ cd Android && ./gradlew :app:assembleRelease
 Sem keystore configurado, use o build de debug. Versão atual: **2.5.0**
 (`versionCode 13`).
 
+No editor de notas do Android, os mesmos gestos funcionam na tela: 3 dedos para
+cima abre as ações, 3 dedos para baixo desfaz, 2 dedos para a direita salva e
+sai, 2 dedos para a esquerda volta à última nota aberta. Em aparelhos que usam
+3 dedos para baixo para capturar screenshot, o sistema pode ficar com o gesto;
+o app não força a captura.
+
 ---
 
 ## 🐧 Linux (desktop)
@@ -83,6 +90,11 @@ cd linux-arch-kde
 ./scripts/install.sh             # build + instala
 ./scripts/install.sh uninstall   # remove tudo
 ```
+
+Para habilitar os gestos do touchpad no editor, instale com
+`./scripts/install.sh --touchpad-gestures` (pede autorização uma vez para a
+regra udev). Detalhes e conflitos com os gestos do Plasma estão no
+[README do desktop](linux-arch-kde/README.md#gestos-do-touchpad).
 
 Depois: botão direito no painel → **Adicionar widgets…** → **Jotter**. Se não
 aparecer, recarregue o shell:

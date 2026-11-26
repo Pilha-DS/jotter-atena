@@ -64,6 +64,45 @@ A entrada `.desktop` declara `X-KDE-Shortcuts=Meta+N`, então o **Super+N** abre
 kbuildsycoca6 --noincremental
 ```
 
+## Gestos do touchpad
+
+O editor de notas aceita gestos de dois e três dedos. No KDE Wayland o
+compositor fica com os gestos de três dedos e o AWT não entrega o scroll
+horizontal, então o app lê o fluxo multitouch do próprio touchpad. Isso precisa
+de acesso de leitura a `/dev/input/event*`:
+
+```bash
+./scripts/install.sh --touchpad-gestures
+```
+
+O comando instala o app normalmente e pede autorização (`pkexec`) uma única vez
+para criar `/etc/udev/rules.d/70-jotter-touchpad.rules`. A regra dá `uaccess`
+(usuário da sessão ativa) somente a dispositivos marcados como touchpad; teclado
+não é lido. O `uninstall` remove a regra junto com o app.
+
+| Gesto | Ação |
+| --- | --- |
+| 3 dedos para cima | abre as configurações da nota |
+| 3 dedos para baixo | desfaz as alterações ainda não salvas |
+| 2 dedos da esquerda para a direita | salva e sai da nota |
+| 2 dedos da direita para a esquerda | vai para a última nota aberta |
+
+O editor acompanha os dedos em tempo real e volta sozinho se o gesto for
+pequeno. Sair, trocar de nota e abrir as configurações salva o que estava sendo
+digitado antes da ação.
+
+Coisas a saber:
+
+- **Conflito com o Plasma:** desligue ou troque os gestos de três dedos em
+  **Configurações do Sistema → Touchpad → Gestos**. O compositor continua
+  reagindo aos gestos dele, então os dois lados podem disparar juntos.
+- Se o gesto não funcionar logo depois da instalação, saia e entre na sessão
+  (ou desconecte/reconecte um touchpad externo).
+- O app registra no `~/.cache/jotter/jotter.log` se não conseguiu abrir o
+  touchpad. Sem a regra, o resto do app continua funcionando normalmente.
+- Um app lendo o touchpad diretamente só funciona fora de sandboxes (Flatpak
+  precisaria de `--device=all`).
+
 ## Dados
 
 As notas ficam no SQLite local do usuário (Room/SQLite). A sincronização com o servidor é configurada em **Configurações → Sincronização** e é opcional.
