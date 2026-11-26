@@ -130,6 +130,18 @@ Todas as janelas usam o mesmo esquema de cores, calculado uma única vez pelo pr
 
 Forçar **Claro** ou **Escuro** em Aparência ignora a paleta do sistema quando ela contraria o tema escolhido — um tema claro em um desktop escuro usaria a paleta canônica clara.
 
+## Problemas comuns
+
+**A janela abriu toda preta.** É o Skia não conseguindo criar o contexto gráfico logo depois de uma troca de binário (aconteceu uma vez, numa atualização). Fechar e abrir de novo resolve. Se repetir, rode com renderização por software para confirmar que é a GPU:
+
+```bash
+SKIKO_RENDER_API=SOFTWARE ~/.local/opt/jotter/bin/jotter
+```
+
+Se assim desenhar normalmente, o problema é o driver da GPU (no híbrido Intel + NVIDIA, confira qual está ativo). Nada é perdido: as notas já salvas estão no SQLite e o rascunho é gravado ao fechar.
+
+**No console aparece `pure virtual method called` ao sair.** É o launcher nativo do app image terminando o logger durante o `exit`; acontece desde antes dos gestos, gera um coredump pequeno no `systemd-coredump` e não afeta dados. Os `SIGABRT` de `jotter` no `coredumpctl list jotter` são esses.
+
 ## Estrutura
 
 ```
