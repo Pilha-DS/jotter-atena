@@ -294,11 +294,24 @@ class SyncEngine @Inject constructor(
         val loopback = setup.loopbackUrl.ifBlank { ATENA_SYNC_LOOPBACK }
         val current = preferences.read()
         if (current.isConfigured && atenaSync.isLocalDaemon(current.serverUrl)) {
-            runCatching {
-                atenaSync.registerNotesInstance(current)
-                if (current.busMessagingActive()) atenaSync.ensurePeerGrants(current)
+            // The daemon mints a new pairing token when its database is
+            // recreated. A stale token would keep this app on 401 forever, and
+            // the setup endpoint is loopback-only, so adopting it is safe.
+            val adopted = if (setup.token.isNotBlank() && setup.token != current.token) {
+                preferences.saveConnection(
+                    serverUrl = current.serverUrl,
+                    token = setup.token,
+                    deviceName = current.deviceName
+                )
+                preferences.read()
+            } else {
+                current
             }
-            return@runCatching false
+            runCatching {
+                atenaSync.registerNotesInstance(adopted)
+                if (adopted.busMessagingActive()) atenaSync.ensurePeerGrants(adopted)
+            }
+            return@runCatching adopted.token != current.token
         }
         if (current.isConfigured && !atenaSync.isLocalDaemon(current.serverUrl)) {
             val daemonConfig = current.copy(serverUrl = loopback, token = setup.token)
