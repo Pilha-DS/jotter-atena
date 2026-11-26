@@ -54,8 +54,19 @@ JOTTER_KEY_PASSWORD=sua-senha-da-chave
 cd Android && ./gradlew :app:assembleRelease
 ```
 
-Sem keystore configurado, use o build de debug. Versão atual: **2.5.0**
-(`versionCode 13`).
+No monorepo, use o script da raiz — ele aponta o build para o cofre de
+keystores fora do repositório, confere a assinatura do APK e copia o arquivo
+para `~/Downloads/atena-apks`:
+
+```bash
+./scripts/android-release.sh --only notes
+```
+
+O cofre fica em `~/.config/atena/android-keys` (nada disso é versionado) e a
+chave do Notas é a `notes.jks`, a mesma da release anterior. **Reinstalar com a
+mesma assinatura atualiza por cima e preserva as notas**; se a chave for
+recriada, o Android recusa a atualização e a única saída é desinstalar, o que
+apaga os dados locais. Versão atual: **2.6.0** (`versionCode 14`).
 
 No editor de notas do Android, os mesmos gestos funcionam na tela: 3 dedos para
 cima abre as ações, 3 dedos para baixo desfaz, 2 dedos para a direita salva e
