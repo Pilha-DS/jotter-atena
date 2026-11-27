@@ -93,19 +93,23 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openappslabs.jotter.data.crypto.NoteBiometricUnlock
 import com.openappslabs.jotter.ui.components.CategoryItems
 import com.openappslabs.jotter.ui.components.CategorySheet
 import com.openappslabs.jotter.ui.components.ConfirmationDialog
 import com.openappslabs.jotter.ui.components.TwoOptionButton
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Visibility
 import com.openappslabs.jotter.ui.components.NoteActionSheet
 import com.openappslabs.jotter.ui.components.NotePasswordDialog
 import com.openappslabs.jotter.ui.components.RichTextView
 import com.openappslabs.jotter.ui.components.NotePasswordMode
 import com.openappslabs.jotter.ui.theme.rememberJotterHaptics
+import com.openappslabs.jotter.utils.BiometricAuthUtil
 import com.openappslabs.jotter.utils.NoteUtils
 import com.openappslabs.jotter.navigation.NoteHistory
 import com.openappslabs.jotter.ui.gestures.NoteGesture
@@ -143,6 +147,14 @@ fun NoteDetailScreen(
     var showNoteActionSheet by remember { mutableStateOf(false) }
     var showEncryptionDialog by remember { mutableStateOf(false) }
     var encryptionMode by remember { mutableStateOf(NotePasswordMode.SET) }
+    // Fingerprint unlock of an encrypted note (Android only). The wrapped key
+    // lives in app-private storage, so it never reaches the desktop or the sync
+    // server; there the password is still the only way in.
+    val biometricAvailable = remember(context) { NoteBiometricUnlock.isAvailable(context) }
+    var biometricEnrolled by remember { mutableStateOf(false) }
+    // A new note has no id yet when its key is wrapped: the blob waits here
+    // until the first write assigns the id.
+    var pendingBiometricSeal by remember { mutableStateOf<ByteArray?>(null) }
     // The encryption switch only belongs to the create flow; existing notes are
     // handled from the note options.
     val isCreatingNote = !uiState.isLoading && !uiState.isNotePersisted
@@ -153,6 +165,87 @@ fun NoteDetailScreen(
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val titleFocusRequester = remember { FocusRequester() }
     val contentFocusRequester = remember { FocusRequester() }
+
+    // The enrollment and the unlock share the same CryptoObject flow: the
+    // cipher only works after the biometric prompt authenticates the user.
+    fun startBiometricEnrollment() {
+        if (!biometricAvailable || pendingBiometricSeal != null) return
+        val activity = context as? FragmentActivity ?: return
+        val key = viewModel.currentNoteKey() ?: return
+        val cipher = NoteBiometricUnlock.prepareEnrollment(context) ?: return
+        BiometricAuthUtil.authenticateWithCipher(
+            activity = activity,
+            title = strings.enableFingerprintTitle,
+            subtitle = strings.enableFingerprintSubtitle,
+            negativeButtonText = strings.notNow,
+            cipher = cipher,
+            onSuccess = { authenticated ->
+                val sealed = NoteBiometricUnlock.seal(authenticated, key) ?: return@authenticateWithCipher
+                val id = uiState.id
+                if (id != null) {
+                    NoteBiometricUnlock.store(context, id, sealed)
+                    biometricEnrolled = true
+                } else {
+                    pendingBiometricSeal = sealed
+                }
+            },
+            onError = { }
+        )
+    }
+
+    fun unlockWithFingerprint() {
+        val id = uiState.id ?: return
+        val activity = context as? FragmentActivity ?: return
+        val prepared = NoteBiometricUnlock.prepareUnlock(context, id)
+        if (prepared == null) {
+            // Nothing usable is stored (or the Keystore key is gone): the
+            // password is the only way, and the stale entry is dropped.
+            NoteBiometricUnlock.forget(context, id)
+            biometricEnrolled = false
+            return
+        }
+        BiometricAuthUtil.authenticateWithCipher(
+            activity = activity,
+            title = strings.unlockNoteTitle,
+            subtitle = strings.unlockWithFingerprintSubtitle,
+            negativeButtonText = strings.usePassword,
+            cipher = prepared.cipher,
+            onSuccess = { authenticated ->
+                val key = NoteBiometricUnlock.unwrap(
+                    NoteBiometricUnlock.Sealed(authenticated, prepared.stored)
+                )
+                if (key == null || !viewModel.unlockWithKey(key)) {
+                    NoteBiometricUnlock.forget(context, id)
+                    biometricEnrolled = false
+                }
+            },
+            onError = { }
+        )
+    }
+
+    // Follows the note that is on screen: another note may be (un)enrolled.
+    LaunchedEffect(uiState.id, uiState.isEncrypted) {
+        val id = uiState.id
+        biometricEnrolled = uiState.isEncrypted && id != null &&
+            NoteBiometricUnlock.isEnrolled(context, id)
+    }
+
+    // A brand-new encrypted note only gets its id when it is first written.
+    LaunchedEffect(uiState.id, pendingBiometricSeal) {
+        val id = uiState.id
+        val sealed = pendingBiometricSeal
+        if (id != null && sealed != null) {
+            NoteBiometricUnlock.store(context, id, sealed)
+            biometricEnrolled = true
+            pendingBiometricSeal = null
+        }
+    }
+
+    // Opening a locked note asks for the fingerprint right away; cancelling
+    // falls back to the password on the gate.
+    LaunchedEffect(uiState.id, uiState.isUnlocked, biometricEnrolled) {
+        if (!uiState.isUnlocked && biometricEnrolled) unlockWithFingerprint()
+    }
 
 
     // The global "default open mode" can be overridden per note. Recomputing is
@@ -490,10 +583,15 @@ fun NoteDetailScreen(
             ) {
                 if (uiState.isEncrypted && !uiState.isUnlocked) {
                     LockedNoteGate(
+                        biometricEnrolled = biometricEnrolled,
                         onUnlockClick = {
                             haptics.click()
                             encryptionMode = NotePasswordMode.UNLOCK
                             showEncryptionDialog = true
+                        },
+                        onBiometricClick = {
+                            haptics.click()
+                            unlockWithFingerprint()
                         }
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -640,7 +738,21 @@ fun NoteDetailScreen(
                     NotePasswordMode.UNLOCK -> viewModel.unlockWithPassword(password)
                     NotePasswordMode.REMOVE -> viewModel.disableEncryption(password)
                 }
-                if (ok) showEncryptionDialog = false
+                if (ok) {
+                    showEncryptionDialog = false
+                    when (encryptionMode) {
+                        // A note just protected or just unlocked can also be
+                        // opened with the fingerprint from now on.
+                        NotePasswordMode.SET, NotePasswordMode.UNLOCK ->
+                            if (biometricAvailable && !biometricEnrolled) startBiometricEnrollment()
+
+                        // Nothing is encrypted anymore, so the wrapped key is
+                        // useless.
+                        NotePasswordMode.REMOVE ->
+                            uiState.id?.let { NoteBiometricUnlock.forget(context, it) }
+                    }
+                    if (encryptionMode == NotePasswordMode.REMOVE) biometricEnrolled = false
+                }
                 ok
             },
             onDismiss = { showEncryptionDialog = false }
@@ -750,6 +862,8 @@ fun NoteDetailScreen(
             onDeleteClick = {
                 haptics.heavy()
                 showNoteActionSheet = false
+                uiState.id?.let { NoteBiometricUnlock.forget(context, it) }
+                biometricEnrolled = false
                 viewModel.deleteNote()
                 onBackClick()
             },
@@ -758,7 +872,28 @@ fun NoteDetailScreen(
                 showNoteActionSheet = false
                 showCategorySheet = true
             },
-            onDismissRequest = { showNoteActionSheet = false }
+            onDismissRequest = { showNoteActionSheet = false },
+            isFingerprintAvailable = biometricAvailable &&
+                uiState.isEncrypted && uiState.isUnlocked,
+            isFingerprintEnabled = biometricEnrolled,
+            onFingerprintClick = {
+                haptics.click()
+                showNoteActionSheet = false
+                val id = uiState.id
+                if (id != null) {
+                    if (biometricEnrolled) {
+                        NoteBiometricUnlock.forget(context, id)
+                        biometricEnrolled = false
+                    } else {
+                        scope.launch {
+                            // Let the sheet finish closing before the system
+                            // biometric prompt takes over.
+                            delay(180)
+                            startBiometricEnrollment()
+                        }
+                    }
+                }
+            }
         )
     }
 
@@ -828,11 +963,14 @@ private fun EncryptionSwitchRow(
 
 /**
  * Shown instead of the editor when an encrypted note is not unlocked yet. The
- * plain text is not even in memory at this point.
+ * plain text is not even in memory at this point. When a fingerprint is
+ * enrolled both ways in are offered; otherwise only the password.
  */
 @Composable
 private fun LockedNoteGate(
+    biometricEnrolled: Boolean,
     onUnlockClick: () -> Unit,
+    onBiometricClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -856,22 +994,63 @@ private fun LockedNoteGate(
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = strings.enterItsOwnPassword,
+            text = if (biometricEnrolled) strings.fingerprintOrPasswordHint
+            else strings.enterItsOwnPassword,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Surface(
-            onClick = onUnlockClick,
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.primaryContainer
-        ) {
-            Text(
-                text = strings.unlock,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+        if (biometricEnrolled) {
+            Surface(
+                onClick = onBiometricClick,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Fingerprint,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.useFingerprint,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            Surface(
+                onClick = onUnlockClick,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Text(
+                    text = strings.usePassword,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        } else {
+            Surface(
+                onClick = onUnlockClick,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = strings.unlock,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     }
 }

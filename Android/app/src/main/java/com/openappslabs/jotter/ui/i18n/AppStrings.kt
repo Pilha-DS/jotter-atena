@@ -215,6 +215,17 @@ interface AppStrings {
     val password: String
     val confirmPassword: String
 
+    // -------------------------------------------------- biometric note unlock
+    val useFingerprint: String
+    val usePassword: String
+    val fingerprintOrPasswordHint: String
+    val unlockWithFingerprintSubtitle: String
+    val enableFingerprintTitle: String
+    val enableFingerprintSubtitle: String
+    val fingerprintEnrollAction: String
+    val fingerprintRemoveAction: String
+    val notNow: String
+
     // ------------------------------------------------------------ app lock
     val jotterLocked: String
     val enterPinToContinue: String
@@ -571,6 +582,18 @@ object EnglishStrings : BaseStrings() {
     override val password = "Password"
     override val confirmPassword = "Confirm password"
 
+    override val useFingerprint = "Use fingerprint"
+    override val usePassword = "Use password"
+    override val fingerprintOrPasswordHint =
+        "Use your fingerprint or this note's password to read and edit it."
+    override val unlockWithFingerprintSubtitle = "Authenticate to unlock this note"
+    override val enableFingerprintTitle = "Enable fingerprint"
+    override val enableFingerprintSubtitle =
+        "Confirm your fingerprint to unlock this note without typing the password"
+    override val fingerprintEnrollAction = "Use fingerprint for this note"
+    override val fingerprintRemoveAction = "Remove fingerprint from this note"
+    override val notNow = "Not now"
+
     override val jotterLocked = "Jotter is locked"
     override val enterPinToContinue = "Enter your PIN to continue"
     override val authenticateToOpenApp = "Authenticate to open the app"
@@ -921,6 +944,18 @@ object PortugueseStrings : BaseStrings() {
     override val encryptAction = "Criptografar"
     override val password = "Senha"
     override val confirmPassword = "Confirmar senha"
+
+    override val useFingerprint = "Usar digital"
+    override val usePassword = "Usar senha"
+    override val fingerprintOrPasswordHint =
+        "Use a digital ou a senha desta nota para ler e editá-la."
+    override val unlockWithFingerprintSubtitle = "Autentique para desbloquear esta nota"
+    override val enableFingerprintTitle = "Ativar digital"
+    override val enableFingerprintSubtitle =
+        "Confirme sua digital para desbloquear esta nota sem digitar a senha"
+    override val fingerprintEnrollAction = "Usar digital nesta nota"
+    override val fingerprintRemoveAction = "Remover digital desta nota"
+    override val notNow = "Agora não"
 
     override val jotterLocked = "O Jotter está bloqueado"
     override val enterPinToContinue = "Digite seu PIN para continuar"

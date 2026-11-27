@@ -6,8 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Wrapped note keys are bound to the Keystore of this device: restoring
+         them elsewhere would only leave useless blobs behind. -->
+    <exclude domain="sharedpref" path="note_biometric_keys.xml"/>
 </full-backup-content>

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openappslabs.jotter.data.crypto.NoteBiometricUnlock
 import com.openappslabs.jotter.data.model.BackupDialogType
 import com.openappslabs.jotter.ui.components.BackupRestoreDialog
 import com.openappslabs.jotter.ui.components.ConfirmationDialog
@@ -112,6 +113,9 @@ fun DataManagementScreen(
             try {
                 val inputStream = context.contentResolver.openInputStream(safeUri)
                 if (inputStream != null) {
+                    // The database is replaced: wrapped note keys from the old
+                    // set no longer match anything.
+                    NoteBiometricUnlock.forgetAll(context)
                     viewModel.importNotes(inputStream)
                 }
             } catch (e: Exception) {
@@ -225,6 +229,7 @@ fun DataManagementScreen(
             onDismiss = { showClearAllDialog = false },
             onConfirm = {
                 showClearAllDialog = false
+                NoteBiometricUnlock.forgetAll(context)
                 viewModel.clearAllData()
             }
         )

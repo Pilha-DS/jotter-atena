@@ -5,15 +5,10 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Wrapped note keys only work with this device's Keystore. -->
+        <exclude domain="sharedpref" path="note_biometric_keys.xml"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="note_biometric_keys.xml"/>
     </device-transfer>
-    -->
 </data-extraction-rules>

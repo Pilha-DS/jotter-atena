@@ -16,6 +16,8 @@ compartilham o mesmo modelo de dados:
 - Backup/restauração e importação/exportação
 - Sincronização opcional entre Android e Linux pelo [`../server`](../server) (*last-write-wins*)
 - Notas protegidas trafegam e ficam armazenadas apenas como ciphertext (AES-GCM)
+- No Android, uma nota com senha própria também abre pela digital; o desktop
+  continua pedindo a senha
 - Widget flutuante para KDE Plasma 6, com janela própria para a nota geral
 
 > **Fork:** o app mantém o nome interno e o pacote originais
@@ -66,13 +68,27 @@ O cofre fica em `~/.config/atena/android-keys` (nada disso é versionado) e a
 chave do Notas é a `notes.jks`, a mesma da release anterior. **Reinstalar com a
 mesma assinatura atualiza por cima e preserva as notas**; se a chave for
 recriada, o Android recusa a atualização e a única saída é desinstalar, o que
-apaga os dados locais. Versão atual: **2.6.0** (`versionCode 14`).
+apaga os dados locais. Versão atual: **2.7.0** (`versionCode 15`).
 
 No editor de notas do Android, os mesmos gestos funcionam na tela: 3 dedos para
 cima abre as ações, 3 dedos para baixo desfaz, 2 dedos para a direita salva e
 sai, 2 dedos para a esquerda volta à última nota aberta. Em aparelhos que usam
 3 dedos para baixo para capturar screenshot, o sistema pode ficar com o gesto;
 o app não força a captura.
+
+### Digital nas notas criptografadas
+
+Uma nota com senha própria pode ser aberta pela digital no Android. Ao definir
+a senha (ou ao desbloquear com ela), o app oferece a digital; as mesmas opções
+ficam em *ações da nota* → **Usar/remover digital nesta nota**. A digital nunca
+substitui a senha: a tela da nota bloqueada mostra as duas opções.
+
+O que fica guardado no aparelho é a chave da nota embrulhada por uma chave do
+Android Keystore que só funciona depois da autenticação biométrica — o arquivo
+fica fora do banco e não entra em sync nem em backup. Por isso o desktop (e
+qualquer outro aparelho) continua pedindo a senha. Trocar as digitais
+cadastradas invalida essa chave: a próxima abertura cai na senha e a digital
+pode ser reativada em seguida.
 
 ---
 

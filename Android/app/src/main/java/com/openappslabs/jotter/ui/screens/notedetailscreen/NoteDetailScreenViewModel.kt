@@ -328,6 +328,35 @@ class NoteDetailViewModel @Inject constructor(
         return true
     }
 
+    /**
+     * Key held in memory for the note being edited, including a note that was
+     * just created and has no id yet. Used to wrap the key for biometric
+     * unlock; `null` when the note is locked or not encrypted.
+     */
+    fun currentNoteKey(): SecretKey? =
+        _uiState.value.id?.let(NoteCrypto::keyFor) ?: pendingKey
+
+    /**
+     * Decrypts a locked note with a key recovered by the biometric prompt.
+     * Returns `false` when the key does not belong to this note's ciphertext.
+     */
+    fun unlockWithKey(key: SecretKey): Boolean {
+        val state = _uiState.value
+        if (!state.isEncrypted) return true
+        val plaintext = NoteCrypto.decrypt(key, state.encryptedContent ?: "") ?: return false
+
+        state.id?.let { NoteCrypto.rememberKey(it, key) }
+        _uiState.update {
+            state.copy(
+                title = plaintext.first,
+                content = plaintext.second,
+                isUnlocked = true,
+                isLoading = false
+            )
+        }
+        return true
+    }
+
     fun saveNote() {
         viewModelScope.launch {
             writeCurrent()

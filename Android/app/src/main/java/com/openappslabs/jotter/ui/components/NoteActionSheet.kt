@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -84,7 +85,10 @@ fun NoteActionSheet(
     onCategoryClick: () -> Unit,
     onOpenInEditModeChange: (Boolean?) -> Unit,
     onFormatChange: (NoteFormat) -> Unit,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    isFingerprintAvailable: Boolean = false,
+    isFingerprintEnabled: Boolean = false,
+    onFingerprintClick: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val strings = LocalStrings.current
@@ -135,6 +139,17 @@ fun NoteActionSheet(
                             isActive = isEncrypted,
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (isFingerprintAvailable) {
+                            ActionButton(
+                                icon = Icons.Default.Fingerprint,
+                                text = if (isFingerprintEnabled) strings.fingerprintRemoveAction
+                                else strings.fingerprintEnrollAction,
+                                onClick = onFingerprintClick,
+                                isActive = isFingerprintEnabled,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
 
                         Row(modifier = Modifier.fillMaxWidth()) {
                             ActionButton(
