@@ -43,6 +43,13 @@ object SyncCadence {
     /** When Atena Sync reports a live LAN peer, pull this often while the app is open. */
     const val LAN_PEER_SYNC_MS = 1_000L
 
+    /**
+     * When the sync target is the daemon on this machine, the pull costs no
+     * data at all: the daemon owns the network work. Ten seconds keeps the app
+     * close to what the daemon already has without waking it up for nothing.
+     */
+    const val LOCAL_DAEMON_SYNC_MS = 10_000L
+
     /** On paid data the automatic pull runs this many times less often… */
     const val METERED_SLOWDOWN = 6
 
@@ -55,12 +62,19 @@ object SyncCadence {
     /**
      * How long to wait before the next automatic pull.
      *
-     * A live LAN peer wins (1 s). Otherwise six times less often on paid data,
-     * capped at ten minutes. Offline keeps the normal cadence because a skipped
-     * attempt sends no bytes either way — the wait is only there to avoid spinning.
+     * A live LAN peer wins (1 s), then a daemon on this machine (10 s): both
+     * are a localhost round-trip instead of a radio transfer. Otherwise six
+     * times less often on paid data, capped at ten minutes. Offline keeps the
+     * normal cadence because a skipped attempt sends no bytes either way — the
+     * wait is only there to avoid spinning.
      */
-    fun periodicDelay(cost: NetworkCost, lanPeerActive: Boolean = false): Long {
+    fun periodicDelay(
+        cost: NetworkCost,
+        lanPeerActive: Boolean = false,
+        localDaemon: Boolean = false
+    ): Long {
         if (lanPeerActive && cost != NetworkCost.OFFLINE) return LAN_PEER_SYNC_MS
+        if (localDaemon && cost != NetworkCost.OFFLINE) return LOCAL_DAEMON_SYNC_MS
         return when (cost) {
             NetworkCost.METERED ->
                 (PERIODIC_SYNC_MS * METERED_SLOWDOWN).coerceAtMost(METERED_MAX_DELAY_MS)

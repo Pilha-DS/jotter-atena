@@ -68,4 +68,29 @@ class SyncCadenceTest {
             SyncCadence.periodicDelay(NetworkCost.METERED, lanPeerActive = true)
         )
     }
+
+    @Test
+    fun `daemon on this device is ten seconds even on paid data`() {
+        assertEquals(
+            SyncCadence.LOCAL_DAEMON_SYNC_MS,
+            SyncCadence.periodicDelay(NetworkCost.UNMETERED, localDaemon = true)
+        )
+        assertEquals(
+            SyncCadence.LOCAL_DAEMON_SYNC_MS,
+            SyncCadence.periodicDelay(NetworkCost.METERED, localDaemon = true)
+        )
+        // A live LAN peer is still the fastest lane of the two.
+        assertEquals(
+            SyncCadence.LAN_PEER_SYNC_MS,
+            SyncCadence.periodicDelay(NetworkCost.UNMETERED, lanPeerActive = true, localDaemon = true)
+        )
+    }
+
+    @Test
+    fun `offline does not shorten the wait for a local daemon`() {
+        assertEquals(
+            SyncCadence.periodicDelay(NetworkCost.OFFLINE),
+            SyncCadence.periodicDelay(NetworkCost.OFFLINE, localDaemon = true)
+        )
+    }
 }

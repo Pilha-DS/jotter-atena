@@ -226,8 +226,11 @@ class SyncEngine @Inject constructor(
      * with Wi-Fi available would save nothing.
      */
     private suspend fun waitForNextPull(cost: NetworkCost, lanPeerActive: Boolean) {
-        val wait = SyncCadence.periodicDelay(cost, lanPeerActive)
-        if (cost == NetworkCost.UNMETERED || lanPeerActive) {
+        // A daemon on this device is a localhost round-trip, so it gets the
+        // short cadence too: the daemon owns the network work.
+        val localDaemon = atenaSync.isLocalDaemon(preferences.read().serverUrl)
+        val wait = SyncCadence.periodicDelay(cost, lanPeerActive, localDaemon)
+        if (cost == NetworkCost.UNMETERED || lanPeerActive || localDaemon) {
             delay(wait)
             return
         }
@@ -545,7 +548,21 @@ class SyncEngine @Inject constructor(
                 // The universal-stream methods replace the legacy document
                 // sync once the user enables any of them.
                 if (config.hasStreams) {
+                    // The daemon replicates on its own tick. "Sync now" has to
+                    // mean: ask it to talk to the peer *now*, read what came in,
+                    // publish what is pending, push it out. Without the two
+                    // refreshes the button only moves data between the app and
+                    // the daemon.
+                    val forced = manual && atenaSync.isLocalDaemon(config.serverUrl)
+                    if (forced) {
+                        runCatching { atenaSync.refreshStreams(config) }
+                            .onFailure { Log.d(TAG, "stream refresh failed: ${it.message}") }
+                    }
                     val round = streams.sync(config)
+                    if (forced) {
+                        runCatching { atenaSync.refreshStreams(config) }
+                            .onFailure { Log.d(TAG, "stream refresh failed: ${it.message}") }
+                    }
                     val now = System.currentTimeMillis()
                     if (round.error == null) {
                         preferences.saveCursor(cursor = config.cursor, syncedAt = now)

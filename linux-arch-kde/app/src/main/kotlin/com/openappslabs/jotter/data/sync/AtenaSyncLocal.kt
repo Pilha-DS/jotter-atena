@@ -68,6 +68,13 @@ data class AtenaSyncPeersResponse(
     val peers: List<AtenaSyncPeer> = emptyList()
 )
 
+/** Answer of the daemon's `POST /v1/streams/refresh`. */
+@Serializable
+data class AtenaStreamsRefresh(
+    val ok: Boolean = true,
+    val changed: Int = 0
+)
+
 @Serializable
 data class AtenaSyncHubConfig(
     val url: String = "",
@@ -208,6 +215,19 @@ class AtenaSyncLocal(
         withContext(Dispatchers.IO) {
             val body = get(baseUrl(config) + "/v1/transports", token = config.token)
             json.decodeFromString(AtenaSyncTransportsResponse.serializer(), body)
+        }
+
+    /**
+     * One immediate replication round in the daemon (peers, then the hub),
+     * instead of waiting for its own tick. The "sync now" button calls this so
+     * the data really leaves the machine when the user asks.
+     */
+    suspend fun refreshStreams(config: SyncConfig): Int =
+        withContext(Dispatchers.IO) {
+            val body = post(baseUrl(config) + "/v1/streams/refresh", config.token, "{}")
+            runCatching {
+                json.decodeFromString(AtenaStreamsRefresh.serializer(), body).changed
+            }.getOrDefault(0)
         }
 
     suspend fun fetchHub(config: SyncConfig): AtenaSyncHubStatus =
