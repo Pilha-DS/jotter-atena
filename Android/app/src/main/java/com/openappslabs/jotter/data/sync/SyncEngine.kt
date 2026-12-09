@@ -279,9 +279,11 @@ class SyncEngine @Inject constructor(
                 }
             }
             .onFailure {
+                // A failed probe is not a peer leaving. Keeping the previous
+                // cadence avoids falling back to the five-minute idle wait,
+                // which would silence pulls right after a daemon hiccup.
                 _state.update { state ->
                     state.copy(
-                        lanPeerActive = false,
                         preferredLabel = null,
                         peerNames = emptyList()
                     )
