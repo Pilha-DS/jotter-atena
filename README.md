@@ -159,6 +159,13 @@ Activity invisível — o mesmo caminho que o teclado Atena usa. Em background a
 rodada roda pelo WorkManager a cada 15 min, para nota escrita no desktop
 aparecer mesmo com o app fechado.
 
+Com o app aberto a rodada automática puxa o daemon em cadência curta: **1 s**
+quando há peer de LAN, **10 s** quando o alvo é o daemon na mesma máquina (é um
+round-trip em loopback; quem paga a rede é o daemon) e 5 min no resto. O botão
+**Sincronizar agora** chama `POST /v1/streams/refresh` no daemon local: ele fala
+com o par e com o hub naquele instante, em vez de esperar o ciclo de 10 s/60 s
+dele — e o app puxa antes e depois desse round, para trazer e para empurrar.
+
 ---
 
 ## Licença
