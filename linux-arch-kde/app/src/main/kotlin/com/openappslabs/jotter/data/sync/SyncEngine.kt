@@ -23,6 +23,7 @@ import com.openappslabs.jotter.data.source.JotterDatabase
 import com.openappslabs.jotter.data.source.SyncDao
 import com.openappslabs.jotter.data.source.inTransaction
 import com.openappslabs.jotter.platform.Diagnostics
+import com.openappslabs.atena.sdk.engine.SyncMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +71,15 @@ data class SyncState(
     val busPeerNames: List<String> = emptyList(),
     /** Last round used opaque bus instead of Sync Adapter. */
     val usedBus: Boolean = false,
-    val busMessagingEnabled: Boolean = true
+    val busMessagingEnabled: Boolean = true,
+    /** Atena Protocol v1 methods enabled in the app settings. */
+    val streamModes: Set<SyncMode> = emptySet(),
+    /** Last error from the universal-stream round, if any. */
+    val streamError: String? = null,
+    /** Lane chosen by the SDK selector in the last stream round (`p2p_lan`, …). */
+    val streamTransport: String? = null,
+    /** Why no lane won: `not_eligible`, `backoff`, `no_lane`, … */
+    val streamTransportReason: String? = null
 ) {
     /** LWW is decided by client clocks, so a big difference is worth warning about. */
     val hasClockSkew: Boolean get() = abs(clockSkewMs) > CLOCK_SKEW_WARNING_MS
@@ -99,7 +108,8 @@ class SyncEngine(
     private val client: SyncClient,
     private val network: NetworkMonitor,
     private val scope: CoroutineScope,
-    private val atenaSync: AtenaSyncLocal = AtenaSyncLocal()
+    private val atenaSync: AtenaSyncLocal = AtenaSyncLocal(),
+    private val streams: AtenaStreams
 ) {
 
     private val initialCost = network.current()
@@ -115,6 +125,22 @@ class SyncEngine(
     private val started = AtomicBoolean(false)
     private val busJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /** Throttles the loopback adoption; a missing daemon must stay cheap. */
+    @Volatile
+    private var lastDaemonAdoptAt = 0L
+
+    private suspend fun adoptLocalDaemonIfDue() {
+        val now = System.currentTimeMillis()
+        if (now - lastDaemonAdoptAt < DAEMON_ADOPT_INTERVAL_MS) return
+        lastDaemonAdoptAt = now
+        runCatching { adoptLocalDaemon() }
+    }
+
+    companion object {
+        /** How often a sync round re-checks the loopback daemon (token self-heal). */
+        private const val DAEMON_ADOPT_INTERVAL_MS = 60_000L
+    }
+
     fun start() {
         if (!started.compareAndSet(false, true)) return
 
@@ -122,10 +148,11 @@ class SyncEngine(
             preferences.configFlow.collect { config ->
                 _state.update {
                     it.copy(
-                        configured = config.isConfigured,
+                        configured = config.isConfigured || config.hasStreams,
                         cursor = config.cursor,
                         lastSyncAt = config.lastSyncAt,
-                        busMessagingEnabled = config.busMessagingActive()
+                        busMessagingEnabled = config.busMessagingActive(),
+                        streamModes = config.streamModes
                     )
                 }
             }
@@ -336,6 +363,16 @@ class SyncEngine(
     /** Background trigger: local edit, app start or the periodic pull. */
     suspend fun requestSync() = runSync(manual = false)
 
+    /**
+     * A note was just created: push it right away instead of waiting for the
+     * debounce that coalesces the editor's auto-saves. The other device does
+     * not have to be online - the round lands on the daemon/hub, which keeps
+     * the note until the peer pulls it.
+     */
+    fun pushNow() {
+        scope.launch { runSync(manual = false) }
+    }
+
     /** After the local database is replaced, the next sync must pull everything. */
     suspend fun resetCursor() = preferences.resetCursor()
 
@@ -444,11 +481,17 @@ class SyncEngine(
 
     private suspend fun runSync(manual: Boolean) {
         mutex.withLock {
+            // Automatic configuration: the notes app only talks to the daemon
+            // on this machine, so adopting it on every round also heals a token
+            // the daemon minted again — no manual URL, no manual token.
+            adoptLocalDaemonIfDue()
             val config = preferences.read()
-            if (!config.isConfigured) {
+            if (!config.isConfigured && !config.hasStreams) {
                 // Nothing to say: the Sync screen shows a neutral "not
                 // connected" state instead of an error on every tick.
-                _state.update { it.copy(configured = false, running = false) }
+                _state.update {
+                    it.copy(configured = false, running = false, streamModes = config.streamModes)
+                }
                 return
             }
 
@@ -466,6 +509,43 @@ class SyncEngine(
             }
 
             try {
+                // The universal-stream methods replace the legacy document
+                // sync once the user enables any of them.
+                if (config.hasStreams) {
+                    val round = streams.sync(config)
+                    val now = System.currentTimeMillis()
+                    if (round.error == null) {
+                        preferences.saveCursor(cursor = config.cursor, syncedAt = now)
+                    }
+                    _state.update {
+                        it.copy(
+                            configured = true,
+                            running = false,
+                            lastSyncAt = if (round.error == null) now else it.lastSyncAt,
+                            pushed = round.changes,
+                            pulled = round.applied,
+                            clockSkewMs = 0L,
+                            error = if (round.error == null) null else SyncErrorKind.NETWORK,
+                            errorDetail = round.error,
+                            offline = false,
+                            streamModes = config.streamModes,
+                            streamError = round.error,
+                            streamTransport = round.transport,
+                            streamTransportReason = round.transportReason
+                        )
+                    }
+                    if (round.error == null) {
+                        Diagnostics.log(
+                            "stream sync ok (${config.streamModes}): " +
+                                "changes=${round.changes} applied=${round.applied} " +
+                                "published=${round.published}"
+                        )
+                    } else {
+                        Diagnostics.log("stream sync failed: ${round.error}")
+                    }
+                    return
+                }
+
                 val pendingNotes = syncDao.getPendingNotes()
                 val pendingDeletions = syncDao.getPendingDeletions()
                 val pendingNotePairs = pendingNotes.map { it.uuid to it.updatedTime }

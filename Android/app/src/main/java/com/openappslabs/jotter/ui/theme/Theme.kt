@@ -22,10 +22,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -44,7 +42,7 @@ import com.openappslabs.jotter.ui.i18n.stringsFor
 fun JotterTheme(
     isDarkTheme: Boolean = isSystemInDarkTheme(),
     isTrueBlackEnabled: Boolean = false,
-    isDynamicColor: Boolean = true,
+    isDynamicColor: Boolean = false,
     isHapticEnabled: Boolean = true,
     language: String = AppLanguage.SYSTEM.key,
     content: @Composable () -> Unit
@@ -56,8 +54,8 @@ fun JotterTheme(
             isDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
-            isDarkTheme -> darkColorScheme()
-            else -> lightColorScheme()
+            isDarkTheme -> atenaDarkColorScheme()
+            else -> atenaLightColorScheme()
         }
 
         if (isDarkTheme && isTrueBlackEnabled) {

@@ -152,6 +152,13 @@ Sincronização** informe o servidor e o token gerados pelo [`../server`](../ser
 Os clients validam URL + token (`/api/v1/ping`) antes de salvar; conflitos são
 resolvidos por *last-write-wins*.
 
+Com o daemon do Atena Sync no mesmo celular (`127.0.0.1:18765`), o app adota o
+token sozinho. Antes de cada rodada ele confere `/health` e, se o daemon estiver
+parado (o ColorOS congela serviço em segundo plano), pede que ele suba pela
+Activity invisível — o mesmo caminho que o teclado Atena usa. Em background a
+rodada roda pelo WorkManager a cada 15 min, para nota escrita no desktop
+aparecer mesmo com o app fechado.
+
 ---
 
 ## Licença

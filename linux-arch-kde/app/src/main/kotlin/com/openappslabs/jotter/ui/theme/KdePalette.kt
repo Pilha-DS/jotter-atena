@@ -65,7 +65,7 @@ data class KdePalette(
  */
 private val canonicalDark = KdePalette(
     isDark = true,
-    accent = Color(0xFF4FC3E0),
+    accent = Color(0xFFF0B429),
     background = Color(0xFF101218),
     surface = Color(0xFF101218),
     surfaceVariant = Color(0xFF191C24),
@@ -76,7 +76,7 @@ private val canonicalDark = KdePalette(
 
 private val canonicalLight = KdePalette(
     isDark = false,
-    accent = Color(0xFF1D7FC4),
+    accent = Color(0xFF8A5A00),
     background = Color(0xFFFCFCFC),
     surface = Color(0xFFFCFCFC),
     surfaceVariant = Color(0xFFEFF0F1),
@@ -170,7 +170,7 @@ fun kdeColorScheme(palette: KdePalette, isDarkTheme: Boolean, trueBlack: Boolean
     val onBackground = source.foreground
     val onSurfaceVariant = lerp(onBackground, background, 0.28f)
     val accent = source.accent
-    val onAccent = if (accent.luminance() > 0.55f) Color.Black else Color.White
+    val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
     val surfaceVariant = if (isDarkTheme) {
         lerp(surface, onBackground, 0.10f)
     } else {

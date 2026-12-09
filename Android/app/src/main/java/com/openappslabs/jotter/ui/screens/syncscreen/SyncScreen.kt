@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.openappslabs.atena.sdk.engine.SyncMode
 import com.openappslabs.jotter.data.sync.SyncCadence
 import com.openappslabs.jotter.data.sync.SyncErrorKind
 import com.openappslabs.jotter.ui.components.BackButton
@@ -297,6 +298,20 @@ fun SyncScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             val channelLabel = sync.preferredLabel?.takeIf { it.isNotBlank() }
+                            sync.streamTransport?.let { lane ->
+                                Text(
+                                    text = strings.syncStreamTransport(lane),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (sync.streamTransport == null && sync.streamTransportReason != null) {
+                                Text(
+                                    text = strings.syncStreamBlocked(sync.streamTransportReason),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             when {
                                 sync.lanPeerActive && channelLabel != null -> {
                                     Text(
@@ -584,6 +599,129 @@ fun SyncScreen(
                                     modifier = Modifier.padding(start = 8.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // The three Atena Protocol v1 methods: a set, not a choice.
+            item {
+                var modes by remember(config.streamModes) { mutableStateOf(config.streamModes) }
+                var embeddedToken by remember(config.embeddedToken) {
+                    mutableStateOf(config.embeddedToken)
+                }
+                var hubUrl by remember(config.hubStreamUrl) { mutableStateOf(config.hubStreamUrl) }
+                var hubToken by remember(config.hubStreamToken) {
+                    mutableStateOf(config.hubStreamToken)
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = strings.streamsTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = strings.streamsSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        SettingsItemSwitch(
+                            icon = Icons.Default.Sync,
+                            title = strings.streamsEmbedded,
+                            subtitle = strings.streamsEmbeddedHint,
+                            checked = SyncMode.EMBEDDED in modes,
+                            onCheckedChange = { enabled ->
+                                haptics.click()
+                                modes = if (enabled) modes + SyncMode.EMBEDDED
+                                else modes - SyncMode.EMBEDDED
+                            }
+                        )
+                        SettingsItemSwitch(
+                            icon = Icons.Default.CloudQueue,
+                            title = strings.streamsService,
+                            subtitle = strings.streamsServiceHint,
+                            checked = SyncMode.SERVICE in modes,
+                            onCheckedChange = { enabled ->
+                                haptics.click()
+                                modes = if (enabled) modes + SyncMode.SERVICE
+                                else modes - SyncMode.SERVICE
+                            }
+                        )
+                        SettingsItemSwitch(
+                            icon = Icons.Default.CloudOff,
+                            title = strings.streamsHub,
+                            subtitle = strings.streamsHubHint,
+                            checked = SyncMode.HUB in modes,
+                            onCheckedChange = { enabled ->
+                                haptics.click()
+                                modes = if (enabled) modes + SyncMode.HUB
+                                else modes - SyncMode.HUB
+                            }
+                        )
+
+                        if (SyncMode.EMBEDDED in modes) {
+                            OutlinedTextField(
+                                value = embeddedToken,
+                                onValueChange = { embeddedToken = it },
+                                label = { Text(strings.streamsEmbeddedToken) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Peers nesta rede veem este aparelho na porta 18767.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (SyncMode.HUB in modes) {
+                            OutlinedTextField(
+                                value = hubUrl,
+                                onValueChange = { hubUrl = it },
+                                label = { Text(strings.streamsHubUrl) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = hubToken,
+                                onValueChange = { hubToken = it },
+                                label = { Text(strings.streamsHubToken) },
+                                singleLine = true,
+                                visualTransformation = censor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        sync.streamError?.let { error ->
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                haptics.click()
+                                viewModel.saveStreamMethods(modes, embeddedToken, hubUrl, hubToken)
+                            },
+                            enabled = SyncMode.HUB !in modes ||
+                                (hubUrl.isNotBlank() && hubToken.isNotBlank()),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.streamsSave)
                         }
                     }
                 }

@@ -53,6 +53,10 @@ interface SyncDao {
     @Query("SELECT * FROM notes WHERE uuid = :uuid")
     suspend fun getNoteByUuid(uuid: String): Note?
 
+    /** Every note, tombstone included; the universal snapshot is the whole set. */
+    @Query("SELECT * FROM notes")
+    suspend fun getAllNotes(): List<Note>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFromServer(note: Note): Long
 
@@ -62,6 +66,10 @@ interface SyncDao {
 
     @Query("UPDATE notes SET needsSync = 0 WHERE uuid IN (:uuids)")
     suspend fun markSynced(uuids: List<String>)
+
+    /** The local row is newer than the snapshot: publish it on the next round. */
+    @Query("UPDATE notes SET needsSync = 1 WHERE uuid IN (:uuids)")
+    suspend fun markDirty(uuids: List<String>)
 
     @Query("DELETE FROM notes WHERE uuid = :uuid")
     suspend fun deleteByUuid(uuid: String)

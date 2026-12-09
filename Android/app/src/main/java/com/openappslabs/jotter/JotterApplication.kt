@@ -18,6 +18,7 @@ package com.openappslabs.jotter
 
 import android.app.Application
 import com.openappslabs.jotter.data.sync.SyncEngine
+import com.openappslabs.jotter.jobs.SyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -32,5 +33,8 @@ class JotterApplication : Application() {
         // Starts the pending-change watcher and the periodic pull. It no-ops
         // until a server URL and token are saved in Settings → Sync.
         syncEngine.start()
+        // The in-process loop above dies with the process; this worker is what
+        // keeps pulling notes while Jotter is in the background.
+        SyncWorker.schedulePeriodic(this)
     }
 }

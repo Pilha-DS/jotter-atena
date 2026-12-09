@@ -17,6 +17,7 @@ import com.openappslabs.jotter.data.repository.UserPreferencesRepository
 import com.openappslabs.jotter.data.source.DatabaseFactory
 import com.openappslabs.jotter.data.source.JotterDatabase
 import com.openappslabs.jotter.data.sync.NetworkMonitor
+import com.openappslabs.jotter.data.sync.AtenaStreams
 import com.openappslabs.jotter.data.sync.SyncClient
 import com.openappslabs.jotter.data.sync.SyncEngine
 import com.openappslabs.jotter.data.sync.SyncPreferencesRepository
@@ -63,7 +64,13 @@ object AppGraph {
             preferences = syncPreferencesRepository,
             client = SyncClient(),
             network = networkMonitor,
-            scope = appScope
+            scope = appScope,
+            streams = AtenaStreams(
+                database = database,
+                syncDao = database.syncDao(),
+                categoryDao = database.categoryDao(),
+                scope = appScope
+            )
         )
     }
 
@@ -72,7 +79,8 @@ object AppGraph {
             noteDao = database.noteDao(),
             categoryDao = database.categoryDao(),
             database = database,
-            appScope = appScope
+            appScope = appScope,
+            syncEngine = syncEngine
         )
     }
 

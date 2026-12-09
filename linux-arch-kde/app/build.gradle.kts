@@ -50,6 +50,10 @@ dependencies {
     implementation(libs.jetbrains.navigation.compose)
 
     testImplementation(kotlin("test"))
+
+    // Atena SDK: the three sync methods (embedded, service, hub).
+    implementation("com.openappslabs.atena:atena-sdk-core:0.2.0")
+    implementation("com.openappslabs.atena:atena-sdk-jvm:0.2.0")
 }
 
 ksp {

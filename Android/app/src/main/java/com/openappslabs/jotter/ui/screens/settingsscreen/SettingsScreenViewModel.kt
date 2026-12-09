@@ -68,7 +68,7 @@ class SettingsScreenViewModel @Inject constructor(
         val isLoading: Boolean = true,
         val appTheme: AppTheme = AppTheme.SYSTEM,
         val isTrueBlackEnabled: Boolean = false,
-        val isDynamicColor: Boolean = true,
+        val isDynamicColor: Boolean = false,
         val defaultOpenInEdit: Boolean = false,
         val isHapticEnabled: Boolean = true,
         val isBiometricEnabled: Boolean = false,

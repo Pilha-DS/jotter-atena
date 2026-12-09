@@ -126,7 +126,7 @@ class MainActivity : FragmentActivity() {
             JotterTheme(
                 isDarkTheme = darkTheme,
                 isTrueBlackEnabled = userPreferences?.isTrueBlackEnabled ?: false,
-                isDynamicColor = userPreferences?.isDynamicColor ?: true,
+                isDynamicColor = userPreferences?.isDynamicColor ?: false,
                 isHapticEnabled = userPreferences?.isHapticEnabled ?: true,
                 language = userPreferences?.appLanguage ?: AppLanguage.SYSTEM.key
             ) {

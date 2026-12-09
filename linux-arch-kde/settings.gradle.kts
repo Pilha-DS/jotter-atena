@@ -26,6 +26,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // atena-sdk is published here during development:
+        //   cd atena-sdk && ./gradlew publishToMavenLocal
+        mavenLocal()
     }
 }
 

@@ -38,7 +38,7 @@ data class UserPreferences(
     val isGridView: Boolean = false,
     val appTheme: AppTheme = AppTheme.SYSTEM,
     val isTrueBlackEnabled: Boolean = false,
-    val isDynamicColor: Boolean = true,
+    val isDynamicColor: Boolean = false,
     val defaultOpenInEdit: Boolean = false,
     val isHapticEnabled: Boolean = true,
     val isBiometricEnabled: Boolean = false,
@@ -91,7 +91,7 @@ class UserPreferencesRepository @Inject constructor(
                     preferences[Keys.APP_THEME] ?: AppTheme.SYSTEM.name
                 ),
                 isTrueBlackEnabled = preferences[Keys.IS_TRUE_BLACK] ?: false,
-                isDynamicColor = preferences[Keys.IS_DYNAMIC_COLOR] ?: true,
+                isDynamicColor = preferences[Keys.IS_DYNAMIC_COLOR] ?: false,
                 defaultOpenInEdit = preferences[Keys.DEFAULT_OPEN_EDIT] ?: false,
                 isHapticEnabled = preferences[Keys.IS_HAPTIC] ?: true,
                 isBiometricEnabled = preferences[Keys.IS_BIOMETRIC] ?: false,

@@ -334,6 +334,10 @@ interface AppStrings {
     val syncChannelHub: String
     /** Active path, argument is peer name or hub host. */
     val syncChannelVia: (String) -> String
+    /** Universal-stream lane chosen by the SDK selector. */
+    val syncStreamTransport: (String) -> String
+    /** Why no stream lane won (not_eligible, backoff, no_lane). */
+    val syncStreamBlocked: (String) -> String
     val syncPeersTitle: String
     val syncPeersEmpty: String
     val syncPeersList: (String) -> String
@@ -346,6 +350,18 @@ interface AppStrings {
     val syncHubFallback: String
     val syncHubFallbackHint: String
     val syncSaveHubFallback: String
+    val streamsTitle: String
+    val streamsSubtitle: String
+    val streamsEmbedded: String
+    val streamsEmbeddedHint: String
+    val streamsService: String
+    val streamsServiceHint: String
+    val streamsHub: String
+    val streamsHubHint: String
+    val streamsEmbeddedToken: String
+    val streamsHubUrl: String
+    val streamsHubToken: String
+    val streamsSave: String
     val syncErrorNotConfigured: String
     val syncErrorUnauthorized: String
     val syncErrorNetwork: String
@@ -685,6 +701,8 @@ object EnglishStrings : BaseStrings() {
     override val syncChannelLan = "Channel: LAN peer"
     override val syncChannelHub = "Channel: internet hub"
     override val syncChannelVia = { target: String -> "Syncing via: $target" }
+    override val syncStreamTransport = { lane: String -> "Stream lane: $lane" }
+    override val syncStreamBlocked = { reason: String -> "No stream lane: $reason" }
     override val syncPeersTitle = "Devices on LAN"
     override val syncPeersEmpty = "No other Atena Sync device seen on the network"
     override val syncPeersList = { names: String -> "On LAN: $names" }
@@ -698,6 +716,19 @@ object EnglishStrings : BaseStrings() {
     override val syncHubFallback = "Hub fallback (internet)"
     override val syncHubFallbackHint = "Optional when no LAN peer is around"
     override val syncSaveHubFallback = "Save hub fallback"
+    override val streamsTitle = "Atena methods (Protocol v1)"
+    override val streamsSubtitle =
+        "Combine the three: each one converges the same snapshot. Embedded needs no service."
+    override val streamsEmbedded = "Embedded (on device)"
+    override val streamsEmbeddedHint = "Direct LAN, no daemon and no account"
+    override val streamsService = "Atena Sync (daemon)"
+    override val streamsServiceHint = "Shared daemon; uses the connection above"
+    override val streamsHub = "Atena Hub (remote)"
+    override val streamsHubHint = "Over the internet, with an account"
+    override val streamsEmbeddedToken = "Embedded pairing token"
+    override val streamsHubUrl = "Hub URL"
+    override val streamsHubToken = "Hub token"
+    override val streamsSave = "Save methods"
     override val syncErrorNotConfigured = "Set the server URL and token first"
     override val syncErrorUnauthorized = "The server rejected the token"
     override val syncErrorNetwork = "Could not reach the server"
@@ -1040,6 +1071,8 @@ object PortugueseStrings : BaseStrings() {
     override val syncChannelLan = "Canal: peer na LAN"
     override val syncChannelHub = "Canal: hub na internet"
     override val syncChannelVia = { target: String -> "Sincronizando via: $target" }
+    override val syncStreamTransport = { lane: String -> "Lane do stream: $lane" }
+    override val syncStreamBlocked = { reason: String -> "Sem lane de stream: $reason" }
     override val syncPeersTitle = "Aparelhos na LAN"
     override val syncPeersEmpty = "Nenhum outro Atena Sync visto na rede"
     override val syncPeersList = { names: String -> "Na LAN: $names" }
@@ -1053,6 +1086,19 @@ object PortugueseStrings : BaseStrings() {
     override val syncHubFallback = "Fallback do hub (internet)"
     override val syncHubFallbackHint = "Opcional quando não houver peer na LAN"
     override val syncSaveHubFallback = "Salvar fallback do hub"
+    override val streamsTitle = "Métodos Atena (Protocolo v1)"
+    override val streamsSubtitle =
+        "Combine os três: cada um converge o mesmo snapshot. O Embedded não precisa de serviço."
+    override val streamsEmbedded = "Embedded (no aparelho)"
+    override val streamsEmbeddedHint = "LAN direta, sem daemon e sem conta"
+    override val streamsService = "Atena Sync (daemon)"
+    override val streamsServiceHint = "Daemon compartilhado; usa a conexão acima"
+    override val streamsHub = "Atena Hub (remoto)"
+    override val streamsHubHint = "Pela internet, com conta"
+    override val streamsEmbeddedToken = "Token de pareamento Embedded"
+    override val streamsHubUrl = "URL do Hub"
+    override val streamsHubToken = "Token do Hub"
+    override val streamsSave = "Salvar métodos"
     override val syncErrorNotConfigured = "Preencha a URL do servidor e o token"
     override val syncErrorUnauthorized = "O servidor recusou o token"
     override val syncErrorNetwork = "Não foi possível falar com o servidor"

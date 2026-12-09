@@ -24,6 +24,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.openappslabs.atena.sdk.engine.SyncMode
+import com.openappslabs.atena.sdk.settings.newPairingToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -55,9 +57,23 @@ data class SyncConfig(
      * Falls back to Sync Adapter when there is no peer instance or bus fails.
      * Env `ATENA_BUS_MESSAGING=0` forces adapter-only.
      */
-    val busMessagingEnabled: Boolean = true
+    val busMessagingEnabled: Boolean = true,
+    /**
+     * The three Atena Protocol v1 methods that can be combined. Empty means
+     * "streams off": the legacy document sync through [serverUrl] keeps
+     * working exactly as before.
+     */
+    val streamModes: Set<SyncMode> = emptySet(),
+    /** Pairing secret of this device's embedded server. */
+    val embeddedToken: String = "",
+    /** The hub used directly by the app (HUB method), not the daemon's fallback. */
+    val hubStreamUrl: String = "",
+    val hubStreamToken: String = ""
 ) {
     val isConfigured: Boolean get() = serverUrl.isNotBlank() && token.isNotBlank()
+
+    /** True when at least one of the three universal methods is enabled. */
+    val hasStreams: Boolean get() = streamModes.isNotEmpty()
 
     fun busMessagingActive(): Boolean {
         if (System.getenv("ATENA_BUS_MESSAGING") == "0") return false
@@ -74,6 +90,11 @@ object SyncPreferenceKeys {
     val CURSOR = longPreferencesKey("sync_cursor")
     val LAST_SYNC_AT = longPreferencesKey("sync_last_at")
     val BUS_MESSAGING = booleanPreferencesKey("sync_bus_messaging")
+    /** Comma-separated names of the enabled universal methods. */
+    val STREAM_MODES = stringPreferencesKey("sync_stream_modes")
+    val EMBEDDED_TOKEN = stringPreferencesKey("sync_embedded_token")
+    val HUB_STREAM_URL = stringPreferencesKey("sync_hub_stream_url")
+    val HUB_STREAM_TOKEN = stringPreferencesKey("sync_hub_stream_token")
 }
 
 /**
@@ -97,7 +118,11 @@ class SyncPreferencesRepository(
                 deviceId = preferences[SyncPreferenceKeys.DEVICE_ID] ?: "",
                 cursor = preferences[SyncPreferenceKeys.CURSOR] ?: 0L,
                 lastSyncAt = preferences[SyncPreferenceKeys.LAST_SYNC_AT] ?: 0L,
-                busMessagingEnabled = preferences[SyncPreferenceKeys.BUS_MESSAGING] ?: true
+                busMessagingEnabled = preferences[SyncPreferenceKeys.BUS_MESSAGING] ?: true,
+                streamModes = decodeModes(preferences[SyncPreferenceKeys.STREAM_MODES]),
+                embeddedToken = preferences[SyncPreferenceKeys.EMBEDDED_TOKEN] ?: "",
+                hubStreamUrl = preferences[SyncPreferenceKeys.HUB_STREAM_URL] ?: "",
+                hubStreamToken = preferences[SyncPreferenceKeys.HUB_STREAM_TOKEN] ?: ""
             )
         }
         .distinctUntilChanged()
@@ -140,6 +165,26 @@ class SyncPreferencesRepository(
     }
 
     /**
+     * Saves the three universal methods as a set. The embedded pairing token is
+     * generated once and kept, so two devices only need to copy it to see each
+     * other; an empty value never reaches the engine.
+     */
+    suspend fun saveStreamMethods(
+        modes: Set<SyncMode>,
+        embeddedToken: String,
+        hubUrl: String,
+        hubToken: String
+    ) {
+        dataStore.edit { preferences ->
+            preferences[SyncPreferenceKeys.STREAM_MODES] = modes.joinToString(",") { it.name }
+            preferences[SyncPreferenceKeys.EMBEDDED_TOKEN] =
+                embeddedToken.trim().ifBlank { newPairingToken() }
+            preferences[SyncPreferenceKeys.HUB_STREAM_URL] = hubUrl.trim()
+            preferences[SyncPreferenceKeys.HUB_STREAM_TOKEN] = hubToken.trim()
+        }
+    }
+
+    /**
      * Forgets what this device has pulled without touching the credentials.
      * Used when the local database is replaced wholesale (import/clear), so the
      * next sync starts from a full pull again.
@@ -164,3 +209,10 @@ class SyncPreferencesRepository(
         }
     }
 }
+
+/** `"EMBEDDED,HUB"` -> the enum values; an unknown name is ignored. */
+private fun decodeModes(raw: String?): Set<SyncMode> = raw
+    .orEmpty()
+    .split(',')
+    .mapNotNull { name -> SyncMode.entries.firstOrNull { it.name == name.trim() } }
+    .toSet()

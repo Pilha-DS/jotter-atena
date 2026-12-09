@@ -173,6 +173,17 @@ class AtenaSyncLocal @Inject constructor() {
             json.decodeFromString(AtenaSyncSetup.serializer(), body)
         }
 
+    /**
+     * True when the daemon serves the Atena Protocol v1 app streams. Older
+     * daemons answer 404, so the app keeps the legacy document sync.
+     */
+    suspend fun supportsAppStreams(config: SyncConfig): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            request(baseUrl(config) + "/v1/apps", method = "GET", token = config.token)
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun fetchLinks(config: SyncConfig): AtenaSyncLinksResponse =
         withContext(Dispatchers.IO) {
             val body = request(baseUrl(config) + "/v1/links", method = "GET", token = config.token)

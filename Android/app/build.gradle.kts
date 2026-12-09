@@ -139,4 +139,12 @@ dependencies {
 
     // Biometrics
     implementation(libs.androidx.biometric)
+
+    // WorkManager: the sync round that must run while the app process is dead.
+    implementation(libs.androidx.work.runtime.ktx)
+
+    // Atena SDK: the three sync methods (embedded, service, hub). Published
+    // locally with `cd atena-sdk && ./gradlew publishToMavenLocal`.
+    implementation("com.openappslabs.atena:atena-sdk-core:0.2.0")
+    implementation("com.openappslabs.atena:atena-sdk-android:0.2.0")
 }

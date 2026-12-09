@@ -26,6 +26,7 @@ import com.openappslabs.jotter.data.model.Scratchpad
 import com.openappslabs.jotter.data.source.CategoryDao
 import com.openappslabs.jotter.data.source.JotterDatabase
 import com.openappslabs.jotter.data.source.NoteDao
+import com.openappslabs.jotter.data.sync.SyncEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -42,7 +43,8 @@ class NotesRepositoryImpl(
     private val noteDao: NoteDao,
     private val categoryDao: CategoryDao,
     private val database: JotterDatabase,
-    private val appScope: CoroutineScope
+    private val appScope: CoroutineScope,
+    private val syncEngine: SyncEngine
 ) : NotesRepository {
 
     /**
@@ -83,13 +85,17 @@ class NotesRepositoryImpl(
         noteDao.getNoteById(noteId)?.let(NoteCrypto::decryptIfUnlocked)
 
     override suspend fun addNote(note: Note): Long {
-        return noteDao.insert(
+        val id = noteDao.insert(
             note.copy(
                 uuid = note.uuid.ifBlank { UUID.randomUUID().toString() },
                 updatedTime = System.currentTimeMillis(),
                 needsSync = true
             )
         )
+        // A new note is the user saying "send this": push it now, without
+        // waiting for the debounce that coalesces the editor's auto-saves.
+        syncEngine.pushNow()
+        return id
     }
 
     override suspend fun updateNote(note: Note) {

@@ -16,14 +16,17 @@
 
 package com.openappslabs.jotter.data.sync
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.room.withTransaction
+import com.openappslabs.atena.sdk.android.AtenaSyncWaker
 import com.openappslabs.jotter.data.model.Category
 import com.openappslabs.jotter.data.source.CategoryDao
 import com.openappslabs.jotter.data.source.JotterDatabase
 import com.openappslabs.jotter.data.source.SyncDao
 import com.openappslabs.jotter.di.ApplicationScope
+import com.openappslabs.atena.sdk.engine.SyncMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +44,7 @@ import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlin.math.abs
 
 @Immutable
@@ -71,7 +75,15 @@ data class SyncState(
     val enabledTransports: String = "",
     val busPeerNames: List<String> = emptyList(),
     val usedBus: Boolean = false,
-    val busMessagingEnabled: Boolean = true
+    val busMessagingEnabled: Boolean = true,
+    /** Atena Protocol v1 methods enabled in the app settings. */
+    val streamModes: Set<SyncMode> = emptySet(),
+    /** Last error from the universal-stream round, if any. */
+    val streamError: String? = null,
+    /** Lane chosen by the SDK selector in the last stream round. */
+    val streamTransport: String? = null,
+    /** Why no lane won (`not_eligible`, `backoff`, `no_lane`). */
+    val streamTransportReason: String? = null
 ) {
     /** LWW is decided by client clocks, so a big difference is worth warning about. */
     val hasClockSkew: Boolean get() = abs(clockSkewMs) > CLOCK_SKEW_WARNING_MS
@@ -102,6 +114,8 @@ class SyncEngine @Inject constructor(
     private val client: SyncClient,
     private val network: NetworkMonitor,
     private val atenaSync: AtenaSyncLocal,
+    private val streams: AtenaStreams,
+    @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope
 ) {
 
@@ -116,6 +130,18 @@ class SyncEngine @Inject constructor(
 
     private val mutex = Mutex()
     private val started = AtomicBoolean(false)
+
+    /** Throttles the loopback adoption; uninstalled daemon must stay cheap. */
+    @Volatile
+    private var lastDaemonAdoptAt = 0L
+
+    private suspend fun adoptLocalDaemonIfDue() {
+        val now = System.currentTimeMillis()
+        if (now - lastDaemonAdoptAt < DAEMON_ADOPT_INTERVAL_MS) return
+        lastDaemonAdoptAt = now
+        runCatching { adoptLocalDaemon() }
+            .onFailure { Log.d("AtenaSync", "no local daemon: ${it.message}") }
+    }
     private val busJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** Called once from `Application.onCreate`. Safe to call more than once. */
@@ -126,10 +152,11 @@ class SyncEngine @Inject constructor(
             preferences.configFlow.collect { config ->
                 _state.update {
                     it.copy(
-                        configured = config.isConfigured,
+                        configured = config.isConfigured || config.hasStreams,
                         cursor = config.cursor,
                         lastSyncAt = config.lastSyncAt,
-                        busMessagingEnabled = config.busMessagingActive()
+                        busMessagingEnabled = config.busMessagingActive(),
+                        streamModes = config.streamModes
                     )
                 }
             }
@@ -311,6 +338,7 @@ class SyncEngine @Inject constructor(
                 atenaSync.registerNotesInstance(adopted)
                 if (adopted.busMessagingActive()) atenaSync.ensurePeerGrants(adopted)
             }
+            adoptStreamMethods(preferences.read())
             return@runCatching adopted.token != current.token
         }
         if (current.isConfigured && !atenaSync.isLocalDaemon(current.serverUrl)) {
@@ -332,11 +360,38 @@ class SyncEngine @Inject constructor(
             atenaSync.registerNotesInstance(config)
             if (config.busMessagingActive()) atenaSync.ensurePeerGrants(config)
         }
+        adoptStreamMethods(preferences.read())
         true
+    }
+
+    /**
+     * Automatic mode should not stay on the legacy document sync when the
+     * device's daemon already serves app streams: flipping SERVICE on here is
+     * what makes the daemon replication carry the notes back and forth.
+     */
+    private suspend fun adoptStreamMethods(config: SyncConfig) {
+        if (config.hasStreams || !config.isConfigured) return
+        if (!atenaSync.supportsAppStreams(config)) return
+        preferences.saveStreamMethods(
+            modes = setOf(SyncMode.SERVICE),
+            embeddedToken = config.embeddedToken,
+            hubUrl = config.hubStreamUrl,
+            hubToken = config.hubStreamToken
+        )
     }
 
     /** Background trigger: local edit, app start or the periodic pull. */
     suspend fun requestSync() = runSync(manual = false)
+
+    /**
+     * A note was just created: push it right away instead of waiting for the
+     * debounce that coalesces the editor's auto-saves. The other device does
+     * not have to be online - the round lands on the daemon/hub, which keeps
+     * the note until the peer pulls it.
+     */
+    fun pushNow() {
+        scope.launch { runSync(manual = false) }
+    }
 
     /** After the local database is replaced, the next sync must pull everything. */
     suspend fun resetCursor() = preferences.resetCursor()
@@ -449,11 +504,25 @@ class SyncEngine @Inject constructor(
 
     private suspend fun runSync(manual: Boolean) {
         mutex.withLock {
+            // The daemon on this device is a foreground service that ColorOS
+            // freezes now and then. Ask it to start before the round: one
+            // cheap loopback probe when it is already up, the invisible wake
+            // Activity when it is not. A round that loses this race fails and
+            // the next tick finds the daemon running.
+            val saved = preferences.read()
+            AtenaSyncWaker.ensureRunning(context, saved.serverUrl.ifBlank { ATENA_SYNC_LOOPBACK })
+
+            // Automatic configuration, same as the Agenda app: the notes app
+            // only talks to the daemon on this device, so adopting it on every
+            // round keeps a re-minted token working without user action.
+            adoptLocalDaemonIfDue()
             val config = preferences.read()
-            if (!config.isConfigured) {
+            if (!config.isConfigured && !config.hasStreams) {
                 // Nothing to say: the Sync screen shows a neutral "not
                 // connected" state instead of an error on every tick.
-                _state.update { it.copy(configured = false, running = false) }
+                _state.update {
+                    it.copy(configured = false, running = false, streamModes = config.streamModes)
+                }
                 return
             }
 
@@ -471,6 +540,44 @@ class SyncEngine @Inject constructor(
             }
 
             try {
+                // The universal-stream methods replace the legacy document
+                // sync once the user enables any of them.
+                if (config.hasStreams) {
+                    val round = streams.sync(config)
+                    val now = System.currentTimeMillis()
+                    if (round.error == null) {
+                        preferences.saveCursor(cursor = config.cursor, syncedAt = now)
+                    }
+                    _state.update {
+                        it.copy(
+                            configured = true,
+                            running = false,
+                            lastSyncAt = if (round.error == null) now else it.lastSyncAt,
+                            pushed = round.changes,
+                            pulled = round.applied,
+                            clockSkewMs = 0L,
+                            error = if (round.error == null) null else SyncErrorKind.NETWORK,
+                            errorDetail = round.error,
+                            offline = false,
+                            streamModes = config.streamModes,
+                            streamError = round.error,
+                            streamTransport = round.transport,
+                            streamTransportReason = round.transportReason
+                        )
+                    }
+                    if (round.error == null) {
+                        Log.i(
+                            TAG,
+                            "stream sync ok (${config.streamModes}): " +
+                                "changes=${round.changes} applied=${round.applied} " +
+                                "published=${round.published}"
+                        )
+                    } else {
+                        Log.w(TAG, "stream sync failed: ${round.error}")
+                    }
+                    return
+                }
+
                 val pendingNotes = syncDao.getPendingNotes()
                 val pendingDeletions = syncDao.getPendingDeletions()
                 val pendingNotePairs = pendingNotes.map { it.uuid to it.updatedTime }
@@ -648,5 +755,8 @@ class SyncEngine @Inject constructor(
 
     private companion object {
         const val TAG = "JotterSync"
+
+        /** How often a sync round re-checks the loopback daemon (token self-heal). */
+        const val DAEMON_ADOPT_INTERVAL_MS = 60_000L
     }
 }

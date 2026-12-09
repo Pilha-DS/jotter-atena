@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.openappslabs.atena.sdk.engine.SyncMode
 import com.openappslabs.jotter.data.sync.SyncConfig
 import com.openappslabs.jotter.data.sync.SyncEngine
 import com.openappslabs.jotter.data.sync.SyncErrorKind
@@ -49,7 +50,7 @@ data class SyncUiState(
     val editing: Boolean = false
 ) {
     /** Only two fields matter on a fresh install: server and token. */
-    val showForm: Boolean get() = editing || !config.isConfigured
+    val showForm: Boolean get() = editing || (!config.isConfigured && !config.hasStreams)
 }
 
 @HiltViewModel
@@ -172,6 +173,22 @@ class SyncScreenViewModel @Inject constructor(
     fun setBusMessagingEnabled(enabled: Boolean) {
         viewModelScope.launch {
             engine.setBusMessagingEnabled(enabled)
+            engine.syncNow()
+        }
+    }
+
+    /**
+     * Saves the three universal methods as a set and runs one round right away.
+     * The dialog collects the fields; this only persists and triggers.
+     */
+    fun saveStreamMethods(
+        modes: Set<SyncMode>,
+        embeddedToken: String,
+        hubUrl: String,
+        hubToken: String
+    ) {
+        viewModelScope.launch {
+            preferences.saveStreamMethods(modes, embeddedToken, hubUrl, hubToken)
             engine.syncNow()
         }
     }

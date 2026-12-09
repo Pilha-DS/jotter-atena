@@ -25,6 +25,7 @@ import com.openappslabs.jotter.data.model.Scratchpad
 import com.openappslabs.jotter.data.source.CategoryDao
 import com.openappslabs.jotter.data.source.JotterDatabase
 import com.openappslabs.jotter.data.source.NoteDao
+import com.openappslabs.jotter.data.sync.SyncEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -33,7 +34,8 @@ import java.util.UUID
 class NotesRepositoryImpl @Inject constructor(
     private val noteDao: NoteDao,
     private val categoryDao: CategoryDao,
-    private val database: JotterDatabase
+    private val database: JotterDatabase,
+    private val syncEngine: SyncEngine
 ) : NotesRepository {
 
     // Reads go through `decryptIfUnlocked`: encrypted notes only expose their
@@ -49,13 +51,17 @@ class NotesRepositoryImpl @Inject constructor(
         noteDao.getNoteById(noteId)?.let(NoteCrypto::decryptIfUnlocked)
 
     override suspend fun addNote(note: Note): Long {
-        return noteDao.insert(
+        val id = noteDao.insert(
             note.copy(
                 uuid = note.uuid.ifBlank { UUID.randomUUID().toString() },
                 updatedTime = System.currentTimeMillis(),
                 needsSync = true
             )
         )
+        // A new note is the user saying "send this": push it now, without
+        // waiting for the debounce that coalesces the editor's auto-saves.
+        syncEngine.pushNow()
+        return id
     }
 
     override suspend fun updateNote(note: Note) {
