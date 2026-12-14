@@ -209,6 +209,18 @@ class SyncEngine @Inject constructor(
             runCatching { adoptLocalDaemon() }
             if (preferences.read().isConfigured) runSync(manual = false)
             while (true) {
+                val config = preferences.read()
+                if (config.hasStreams) {
+                    // The unified SDK facade owns the event-driven coordinator,
+                    // reconciliation and waiting/backoff for universal streams.
+                    // The app only reacts to connectivity transitions; there is
+                    // no fixed pull timer while the SDK is idle.
+                    refreshLinkState()
+                    val currentCost = network.cost.value
+                    network.cost.first { it != currentCost }
+                    if (network.cost.value != NetworkCost.OFFLINE) runSync(manual = false)
+                    continue
+                }
                 refreshLinkState()
                 waitForNextPull(network.current(), _state.value.lanPeerActive)
                 // Offline there is nobody to talk to, and a failed request every

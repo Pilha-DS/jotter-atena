@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.openappslabs.atena.sdk.engine.SyncMode
+import com.openappslabs.atena.sdk.selection.transportLabel
 import com.openappslabs.jotter.data.sync.SyncCadence
 import com.openappslabs.jotter.data.sync.SyncErrorKind
 import com.openappslabs.jotter.ui.components.BackButton
@@ -300,7 +301,7 @@ fun SyncScreen(
                             val channelLabel = sync.preferredLabel?.takeIf { it.isNotBlank() }
                             sync.streamTransport?.let { lane ->
                                 Text(
-                                    text = strings.syncStreamTransport(lane),
+                                    text = strings.syncStreamTransport(transportLabel(lane)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
